@@ -1,33 +1,137 @@
+
 const matches = document.getElementById("matches");
 const message = document.getElementById("message");
 const refreshBtn = document.getElementById("refreshBtn");
-const tabs = document.querySelectorAll(".tab");
+const tabs = [...document.querySelectorAll(".tab")];
 
 let currentMode = "live";
+let loading = false;
 
-function localDate() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
+function localDate(offsetDays = 0) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
 
-function showMessage(text) {
+function showMessage(text, isError = false) {
   message.textContent = text;
   message.style.display = "block";
+  message.classList.toggle("error", isError);
 }
 
-function statusLabel(status) {
-  if (status === "1H") return "1º TEMPO";
-  if (status === "2H") return "2º TEMPO";
+function statusLabel(status, elapsed) {
+  if (status === "1H") return elapsed ? `AO VIVO • ${elapsed}'` : "1º TEMPO";
+  if (status === "2H") return elapsed ? `AO VIVO • ${elapsed}'` : "2º TEMPO";
   if (status === "HT") return "INTERVALO";
-  if (status === "FT") return "ENCERRADO";
+  if (["FT", "AET", "PEN"].includes(status)) return "ENCERRADO";
   if (status === "NS") return "AGENDADO";
+  if (status === "ET") return "PRORROGAÇÃO";
   return status || "PARTIDA";
 }
 
+function makeTeam(name, logo, alignRight = false) {
+  const team = document.createElement("div");
+  team.className = `team-block${alignRight ? " away" : ""}`;
+
+  const image = document.createElement("img");
+  image.className = "team-logo";
+  image.alt = "";
+  image.loading = "lazy";
+  image.src = logo || "";
+  image.addEventListener("error", () => image.classList.add("logo-hidden"));
+
+  const label = document.createElement("span");
+  label.className = "team-name";
+  label.textContent = name || (alignRight ? "Visitante" : "Mandante");
+
+  if (alignRight) team.append(label, image);
+  else team.append(image, label);
+  return team;
+}
+
+function renderMatches(games) {
+  matches.innerHTML = "";
+
+  if (!games.length) {
+    showMessage("Nenhuma partida encontrada nesta data. Tente atualizar ou consultar outra categoria.");
+    return;
+  }
+
+  message.style.display = "none";
+
+  games.forEach(game => {
+    const fixture = game.fixture || {};
+    const teams = game.teams || {};
+    const goals = game.goals || {};
+    const league = game.league || {};
+
+    const card = document.createElement("article");
+    card.className = "match-card";
+
+    const top = document.createElement("div");
+    top.className = "match-top";
+
+    const competition = document.createElement("span");
+    competition.className = "competition";
+    competition.textContent = [league.name, league.country].filter(Boolean).join(" • ") || "Futebol";
+
+    const status = document.createElement("span");
+    status.className = "match-status";
+    status.textContent = statusLabel(fixture.status?.short, fixture.status?.elapsed);
+
+    if (fixture.status?.short && !["NS", "FT", "AET", "PEN"].includes(fixture.status.short)) {
+      status.classList.add("is-live");
+    }
+
+    top.append(competition, status);
+
+    const teamLine = document.createElement("div");
+    teamLine.className = "team-line";
+
+    const home = makeTeam(teams.home?.name, teams.home?.logo);
+    const away = makeTeam(teams.away?.name, teams.away?.logo, true);
+
+    const score = document.createElement("strong");
+    score.className = "score";
+    score.textContent = goals.home == null && goals.away == null
+      ? "VS"
+      : `${goals.home ?? 0} × ${goals.away ?? 0}`;
+
+    teamLine.append(home, score, away);
+
+    const details = document.createElement("div");
+    details.className = "match-details";
+
+    const date = fixture.date ? new Date(fixture.date) : null;
+
+    details.textContent = date && !Number.isNaN(date.getTime())
+      ? date.toLocaleString("pt-BR", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        }) + (fixture.venue?.name ? ` • ${fixture.venue.name}` : "")
+      : "Horário indisponível";
+
+    const statsButton = document.createElement("button");
+    statsButton.className = "stats-btn";
+    statsButton.textContent = "Ver estatísticas";
+    statsButton.disabled = !fixture.id;
+    statsButton.addEventListener("click", () => loadStats(fixture.id, statsButton));
+
+    card.append(top, teamLine, details, statsButton);
+    matches.appendChild(card);
+  });
+}
+
 async function loadMatches() {
+  if (loading) return;
+
+  loading = true;
+  refreshBtn.disabled = true;
   matches.innerHTML = "";
   showMessage("Buscando partidas...");
 
@@ -38,7 +142,7 @@ async function loadMatches() {
   }
 
   if (currentMode === "next") {
-    endpoint = "/api/fixtures?next=20";
+    endpoint = `/api/fixtures?date=${localDate(1)}`;
   }
 
   try {
@@ -46,121 +150,148 @@ async function loadMatches() {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.error || "Não foi possível carregar os jogos.");
+      throw new Error(typeof data.error === "string" ? data.error : "Não foi possível carregar os jogos.");
     }
 
-    const games = data.response || [];
+    renderMatches(data.response || []);
 
-    if (!games.length) {
-      showMessage("Nenhuma partida encontrada nesta categoria.");
-      return;
+    if ((data.response || []).length) {
+      showMessage(`Dados atualizados • ${data.results ?? data.response.length} partida(s)`);
+      message.classList.add("success");
     }
-
-    message.style.display = "none";
-
-    games.forEach(game => {
-      const fixture = game.fixture || {};
-      const teams = game.teams || {};
-      const goals = game.goals || {};
-      const league = game.league || {};
-
-      const card = document.createElement("article");
-      card.className = "match-card";
-
-      const top = document.createElement("div");
-      top.className = "match-top";
-
-      const competition = document.createElement("span");
-      competition.textContent = league.name || "Futebol";
-
-      const status = document.createElement("span");
-      status.className = "match-status";
-      status.textContent = statusLabel(fixture.status?.short);
-
-      top.append(competition, status);
-
-      const teamLine = document.createElement("div");
-      teamLine.className = "team-line";
-
-      const home = document.createElement("span");
-      home.className = "team-name";
-      home.textContent = teams.home?.name || "Mandante";
-
-      const score = document.createElement("strong");
-      score.className = "score";
-      score.textContent = `${goals.home ?? "-"}  ×  ${goals.away ?? "-"}`;
-
-      const away = document.createElement("span");
-      away.className = "team-name";
-      away.textContent = teams.away?.name || "Visitante";
-
-      teamLine.append(home, score, away);
-
-      const details = document.createElement("div");
-      details.className = "match-details";
-      const date = fixture.date ? new Date(fixture.date) : null;
-      details.textContent = date && !Number.isNaN(date.getTime())
-        ? date.toLocaleString("pt-BR", {
-            day: "2-digit",
-            month: "2-digit",
-            hour: "2-digit",
-            minute: "2-digit"
-          })
-        : "Horário indisponível";
-
-      const statsButton = document.createElement("button");
-      statsButton.className = "stats-btn";
-      statsButton.textContent = "Ver estatísticas";
-      statsButton.addEventListener("click", () => loadStats(fixture.id));
-
-      card.append(top, teamLine, details, statsButton);
-      matches.appendChild(card);
-    });
   } catch (error) {
-    showMessage(error.message);
+    matches.innerHTML = "";
+    showMessage(`Não foi possível carregar as partidas. ${error.message}`, true);
+  } finally {
+    loading = false;
+    refreshBtn.disabled = false;
   }
 }
 
-async function loadStats(id) {
+function ensureStatsModal() {
+  let modal = document.getElementById("statsModal");
+
+  if (modal) return modal;
+
+  modal = document.createElement("div");
+  modal.id = "statsModal";
+  modal.className = "stats-modal";
+
+  modal.innerHTML = `
+    <section class="stats-panel" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+      <div class="stats-heading">
+        <div>
+          <p class="eyebrow">BETLF • ANÁLISE</p>
+          <h2 id="statsTitle">Estatísticas da partida</h2>
+        </div>
+        <button type="button" class="stats-close" aria-label="Fechar">×</button>
+      </div>
+      <div class="stats-content" id="statsContent">
+        <p>Carregando...</p>
+      </div>
+    </section>
+  `;
+
+  document.body.appendChild(modal);
+
+  modal.querySelector(".stats-close").addEventListener("click", () => {
+    modal.classList.remove("open");
+  });
+
+  modal.addEventListener("click", event => {
+    if (event.target === modal) modal.classList.remove("open");
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") modal.classList.remove("open");
+  });
+
+  return modal;
+}
+
+async function loadStats(id, button) {
   if (!id) return;
 
+  const modal = ensureStatsModal();
+  const content = modal.querySelector("#statsContent");
+  const title = modal.querySelector("#statsTitle");
+
+  title.textContent = "Estatísticas da partida";
+  content.innerHTML = "<p>Carregando estatísticas...</p>";
+  modal.classList.add("open");
+
+  if (button) button.disabled = true;
+
   try {
-    const response = await fetch(`/api/fixtures/${id}/statistics`);
+    const response = await fetch(`/api/fixtures/${encodeURIComponent(id)}/statistics`);
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.error || "Erro ao buscar estatísticas.");
+      throw new Error(typeof data.error === "string" ? data.error : "Erro ao buscar estatísticas.");
     }
 
     const teams = data.response || [];
 
     if (!teams.length) {
-      alert("Estatísticas ainda não disponíveis para esta partida.");
+      content.innerHTML = '<p class="stats-empty">As estatísticas ainda não foram disponibilizadas pela API para esta partida.</p>';
       return;
     }
 
-    const lines = [];
+    content.innerHTML = "";
 
     teams.forEach(team => {
-      lines.push(team.team?.name || "Equipe");
+      const section = document.createElement("section");
+      section.className = "team-stats";
 
-      (team.statistics || []).forEach(stat => {
-        lines.push(`${stat.type}: ${stat.value ?? "-"}`);
-      });
+      const heading = document.createElement("h3");
+      heading.textContent = team.team?.name || "Equipe";
+      section.appendChild(heading);
 
-      lines.push("");
+      const stats = team.statistics || [];
+
+      if (!stats.length) {
+        const empty = document.createElement("p");
+        empty.className = "stats-empty";
+        empty.textContent = "Sem dados disponíveis.";
+        section.appendChild(empty);
+      } else {
+        stats.forEach(stat => {
+          const row = document.createElement("div");
+          row.className = "stat-row";
+
+          const name = document.createElement("span");
+          name.textContent = stat.type || "Estatística";
+
+          const value = document.createElement("strong");
+          value.textContent = stat.value == null ? "—" : String(stat.value);
+
+          row.append(name, value);
+          section.appendChild(row);
+        });
+      }
+
+      content.appendChild(section);
     });
-
-    alert(lines.join("\n"));
   } catch (error) {
-    alert(error.message);
+    content.innerHTML = "";
+
+    const errorText = document.createElement("p");
+    errorText.className = "stats-empty";
+    errorText.textContent = error.message;
+
+    content.appendChild(errorText);
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
 tabs.forEach(tab => {
   tab.addEventListener("click", () => {
+    if (tab.dataset.mode === currentMode) return;
+
     tabs.forEach(item => item.classList.remove("active"));
     tab.classList.add("active");
+
     currentMode = tab.dataset.mode;
     loadMatches();
   });
