@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080f1c">
+  <title>BetLF - Futebol em Tempo Real</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span>BET</span>LF</div>
+    <div class="status"><span class="dot"></span> Sistema BetLF</div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <p class="eyebrow">CENTRAL DE FUTEBOL</p>
+      <h1>Futebol <span>ao vivo.</span></h1>
+      <p class="subtitle">Jogos, resultados e estatísticas em um só lugar.</p>
+    </section>
+
+    <section class="dashboard">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">ACOMPANHAMENTO</p>
+          <h2>Partidas</h2>
+        </div>
+        <button id="refreshBtn" class="refresh-btn">↻ Atualizar</button>
+      </div>
+
+      <nav class="tabs">
+        <button class="tab active" data-mode="live">Ao vivo</button>
+        <button class="tab" data-mode="today">Hoje</button>
+        <button class="tab" data-mode="next">Próximos</button>
+      </nav>
+
+      <div id="message" class="message">Carregando partidas...</div>
+      <div id="matches" class="matches"></div>
+    </section>
+
+    <footer>BETLF · Informação e estatísticas de futebol</footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+  </html>
