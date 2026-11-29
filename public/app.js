@@ -299,4 +299,17 @@ tabs.forEach(tab => {
 
 refreshBtn.addEventListener("click", loadMatches);
 
+// BOTAO TEMPORARIO PARA TESTAR ESTATISTICAS
+const testButton = document.createElement("button");
+testButton.type = "button";
+testButton.className = "tab";
+testButton.textContent = "Testar estatísticas";
+testButton.style.marginBottom = "15px";
+
+testButton.addEventListener("click", () => {
+  loadStats(1336470754, testButton);
+});
+
+document.querySelector(".tabs").appendChild(testButton);
+
 loadMatches();
