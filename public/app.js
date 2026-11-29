@@ -237,9 +237,77 @@ async function loadStats(id, button) {
       return;
     }
 
-    content.innerHTML = "";
+    const nomes = {
+  "Expected Goals": "Gols esperados (xG)",
+  "Expected Assists": "Assistências esperadas",
+  "Total Shots": "Finalizações",
+  "Shots": "Finalizações",
+  "Shots on Target": "Chutes no alvo",
+  "Shots on Goal": "Chutes no gol",
+  "Corner Kicks": "Escanteios",
+  "Ball Possession": "Posse de bola",
+  "Fouls": "Faltas",
+  "Yellow Cards": "Cartões amarelos",
+  "Red Cards": "Cartões vermelhos",
+  "Tackles": "Desarmes",
+  "Offsides": "Impedimentos",
+  "Saves": "Defesas",
+  "Free Kicks": "Tiros livres",
+  "Big Chances Created": "Grandes chances criadas",
+  "Crosses": "Cruzamentos",
+  "Key Passes": "Passes decisivos",
+  "Long Passes": "Passes longos",
+  "Attacks": "Ataques",
+  "Dangerous Attacks": "Ataques perigosos"
+};
 
-    teams.forEach(team => {
+const dados = teams.map(team => ({
+  nome: team.team?.name || "Equipe",
+  logo: team.team?.logo || "",
+  stats: team.statistics || []
+}));
+
+content.innerHTML = "";
+
+const cabecalho = document.createElement("div");
+cabecalho.className = "stats-team-header";
+
+dados.forEach(team => {
+  const item = document.createElement("div");
+  item.className = "stats-team-name";
+
+  const nome = document.createElement("strong");
+  nome.textContent = team.nome;
+
+  item.appendChild(nome);
+  cabecalho.appendChild(item);
+});
+
+content.appendChild(cabecalho);
+
+const tipos = [...new Set(
+  dados.flatMap(team => team.stats.map(stat => stat.type))
+)];
+
+tipos.forEach(tipo => {
+  const linha = document.createElement("div");
+  linha.className = "stats-compare-row";
+
+  const valor1 = dados[0]?.stats.find(s => s.type === tipo)?.value;
+  const valor2 = dados[1]?.stats.find(s => s.type === tipo)?.value;
+
+  const esquerda = document.createElement("strong");
+  esquerda.textContent = valor1 ?? "—";
+
+  const nome = document.createElement("span");
+  nome.textContent = nomes[tipo] || tipo;
+
+  const direita = document.createElement("strong");
+  direita.textContent = valor2 ?? "—";
+
+  linha.append(esquerda, nome, direita);
+  content.appendChild(linha);
+});
       const section = document.createElement("section");
       section.className = "team-stats";
 
