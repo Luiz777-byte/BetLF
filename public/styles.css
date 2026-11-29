@@ -419,3 +419,55 @@ button {
     padding: 17px;
   }
 }
+/* Comparativo profissional de estatísticas */
+.stats-team-header {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.stats-team-name {
+  padding: 12px;
+  border-radius: 12px;
+  background: #1b3048;
+  color: var(--green);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.stats-compare-row {
+  display: grid;
+  grid-template-columns: minmax(42px, .7fr) minmax(0, 2fr) minmax(42px, .7fr);
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-bottom: 1px solid #ffffff12;
+  text-align: center;
+}
+
+.stats-compare-row:last-child {
+  border-bottom: 0;
+}
+
+.stats-compare-row strong {
+  color: #f4f7fb;
+  font-size: 13px;
+}
+
+.stats-compare-row span {
+  color: #aebdd0;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+@media (max-width: 520px) {
+  .stats-compare-row {
+    padding: 10px 7px;
+    gap: 5px;
+  }
+
+  .stats-compare-row span {
+    font-size: 11px;
+  }
+  }
