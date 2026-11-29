@@ -12,3 +12,149 @@
 .loading-card,.empty-card{text-align:center;color:var(--muted);padding:26px 15px;font-size:12px}.spinner{display:inline-block;width:14px;height:14px;border:2px solid #40516b;border-top-color:var(--green);border-radius:50%;vertical-align:-3px;margin-right:8px;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .bottom-note{display:flex;gap:12px;align-items:center;margin-top:24px;padding:15px;background:#101b2a;border:1px solid #b6f36a22;border-radius:15px}.shield{width:30px;height:30px;border-radius:10px;background:#b6f36a18;color:var(--green);display:grid;place-items:center}.bottom-note strong{font-size:11px}.bottom-note p{font-size:10px;color:var(--muted);margin:4px 0 0;line-height:1.4}footer{text-align:center;color:#61718a;font-size:9px;letter-spacing:1.7px;padding:25px 0 5px}footer span{color:var(--green)}
 @media(min-width:600px){.app-shell{padding-left:26px;padding-right:26px}.hero{padding:34px 32px}.hero-ball{font-size:130px;right:45px}h1{font-size:43px}}
+
+/* BETLF - JANELA MODERNA DE ESTATISTICAS */
+
+.stats-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 7, 18, .88);
+  backdrop-filter: blur(8px);
+}
+
+.stats-modal.open {
+  display: flex;
+}
+
+.stats-dialog {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 22px;
+  border: 1px solid rgba(160, 255, 80, .2);
+  border-radius: 22px;
+  background: #101a2b;
+  color: #fff;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, .55);
+}
+
+.stats-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.stats-eyebrow {
+  color: #a8f45b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.stats-header h2 {
+  margin: 6px 0 0;
+  font-size: 19px;
+}
+
+.stats-close {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 12px;
+  background: #26354b;
+  color: white;
+  font-size: 27px;
+  cursor: pointer;
+}
+
+.stats-teams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.stats-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 8px;
+  border: 1px solid #263950;
+  border-radius: 16px;
+  background: #17253a;
+  text-align: center;
+}
+
+.stats-team img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.stats-team strong {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stat-row {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border: 1px solid rgba(255, 255, 255, .045);
+  border-radius: 11px;
+  background: #18263a;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.stat-name {
+  color: #b8c5d7;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.stats-modal .empty-card,
+.stats-modal .loading-card {
+  padding: 22px;
+  border-radius: 12px;
+  background: #18263a;
+  color: #dce7f5;
+  text-align: center;
+}
+
+@media (max-width: 380px) {
+  .stats-dialog {
+    padding: 15px;
+  }
+
+  .stat-row {
+    grid-template-columns: 38px 1fr 38px;
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .stat-name {
+    font-size: 10px;
+  }
+}
