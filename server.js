@@ -1,10 +1,14 @@
+
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.API_FOOTBALL_KEY;
+
+const API_KEY = process.env.HIGHLIGHTLY_API_KEY;
+const API_URL = "https://soccer.highlightly.net";
+const TIMEZONE = "America/Sao_Paulo";
 
 app.use(cors());
 app.use(express.json());
@@ -12,9 +16,39 @@ app.use(express.static("public"));
 
 const cache = new Map();
 
-async function footballAPI(endpoint) {
+function localDate(offset = 0) {
+  const date = new Date();
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+
+  const values = {};
+  parts.forEach(part => {
+    values[part.type] = part.value;
+  });
+
+  const base = new Date(
+    `${values.year}-${values.month}-${values.day}T12:00:00`
+  );
+
+  base.setDate(base.getDate() + offset);
+
+  return [
+    base.getFullYear(),
+    String(base.getMonth() + 1).padStart(2, "0"),
+    String(base.getDate()).padStart(2, "0")
+  ].join("-");
+}
+
+async function highlightly(endpoint) {
   if (!API_KEY) {
-    throw new Error("API_FOOTBALL_KEY não configurada no Render.");
+    throw new Error(
+      "HIGHLIGHTLY_API_KEY não configurada no Render."
+    );
   }
 
   const cached = cache.get(endpoint);
@@ -23,24 +57,29 @@ async function footballAPI(endpoint) {
     return cached.data;
   }
 
-  const response = await fetch(
-    `https://v3.football.api-sports.io/${endpoint}`,
-    {
-      headers: {
-        "x-apisports-key": API_KEY
-      },
-      signal: AbortSignal.timeout(12000)
-    }
-  );
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    headers: {
+      "x-rapidapi-key": API_KEY
+    },
+    signal: AbortSignal.timeout(15000)
+  });
 
-  if (!response.ok) {
-    throw new Error(`Erro na API de futebol: ${response.status}`);
+  const text = await response.text();
+
+  let data;
+
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("A Highlightly retornou uma resposta inválida.");
   }
 
-  const data = await response.json();
-
-  if (data.errors && Object.keys(data.errors).length > 0) {
-    throw new Error(JSON.stringify(data.errors));
+  if (!response.ok) {
+    throw new Error(
+      data.message ||
+      data.error ||
+      `Erro da Highlightly: HTTP ${response.status}`
+    );
   }
 
   cache.set(endpoint, {
@@ -51,38 +90,209 @@ async function footballAPI(endpoint) {
   return data;
 }
 
+function normalizeMatch(match) {
+  const state = match.state || {};
+  const description = state.description || "Unknown";
+
+  const liveStates = [
+    "First half",
+    "Second half",
+    "Half time",
+    "Extra time",
+    "Break time",
+    "Penalties",
+    "In progress",
+    "Interrupted",
+    "Suspended"
+  ];
+
+  const finishedStates = [
+    "Finished",
+    "Finished after penalties",
+    "Finished after extra time",
+    "Awarded"
+  ];
+
+  let short = "NS";
+
+  if (liveStates.includes(description)) {
+    short = "LIVE";
+  } else if (finishedStates.includes(description)) {
+    short = "FT";
+  } else if (description === "Postponed") {
+    short = "PST";
+  } else if (description === "Cancelled") {
+    short = "CANC";
+  }
+
+  const scoreText = state.score?.current || "";
+  const scoreParts = scoreText.split("-");
+
+  const homeGoals = scoreParts.length === 2
+    ? Number(scoreParts[0].trim())
+    : null;
+
+  const awayGoals = scoreParts.length === 2
+    ? Number(scoreParts[1].trim())
+    : null;
+
+  return {
+    fixture: {
+      id: match.id,
+      date: match.date,
+      timestamp: new Date(match.date).getTime() / 1000,
+      status: {
+        short,
+        long: description,
+        elapsed: state.clock ?? null
+      },
+      venue: {
+        name: "Informação não disponível"
+      }
+    },
+
+    league: {
+      id: match.league?.id,
+      name: match.league?.name || "Competição",
+      country: match.country?.name || "",
+      logo: match.league?.logo || ""
+    },
+
+    teams: {
+      home: {
+        id: match.homeTeam?.id,
+        name: match.homeTeam?.name || "Time da casa",
+        logo: match.homeTeam?.logo || ""
+      },
+      away: {
+        id: match.awayTeam?.id,
+        name: match.awayTeam?.name || "Visitante",
+        logo: match.awayTeam?.logo || ""
+      }
+    },
+
+    goals: {
+      home: homeGoals,
+      away: awayGoals
+    }
+  };
+}
+
+function getMatches(data) {
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
 app.get("/api/status", (req, res) => {
   res.json({
     status: "online",
     app: "BetLF",
+    provider: "Highlightly",
     apiConfigured: Boolean(API_KEY)
   });
 });
 
 app.get("/api/fixtures", async (req, res) => {
   try {
-    let endpoint;
+    let matches = [];
 
     if (req.query.live === "all") {
-      endpoint = "fixtures?live=all";
+      const date = localDate();
+
+      const data = await highlightly(
+        `/matches?date=${date}&timezone=${TIMEZONE}&limit=100&offset=0`
+      );
+
+      matches = getMatches(data)
+        .filter(match => {
+          const state = match.state?.description || "";
+
+          return [
+            "First half",
+            "Second half",
+            "Half time",
+            "Extra time",
+            "Break time",
+            "Penalties",
+            "In progress",
+            "Interrupted",
+            "Suspended"
+          ].includes(state);
+        });
+
     } else if (req.query.date) {
-      endpoint = `fixtures?date=${encodeURIComponent(req.query.date)}`;
+      const date = String(req.query.date);
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return res.status(400).json({
+          error: "Data inválida. Use AAAA-MM-DD."
+        });
+      }
+
+      const data = await highlightly(
+        `/matches?date=${date}&timezone=${TIMEZONE}&limit=100&offset=0`
+      );
+
+      matches = getMatches(data);
+
     } else if (req.query.next) {
       const amount = Math.min(
-        Math.max(parseInt(req.query.next, 10) || 10, 1),
+        Math.max(parseInt(req.query.next, 10) || 20, 1),
         50
       );
-      endpoint = `fixtures?next=${amount}`;
+
+      const dates = [localDate(), localDate(1)];
+
+      const results = await Promise.all(
+        dates.map(date =>
+          highlightly(
+            `/matches?date=${date}&timezone=${TIMEZONE}&limit=100&offset=0`
+          )
+        )
+      );
+
+      const now = Date.now();
+
+      matches = results
+        .flatMap(getMatches)
+        .filter(match => {
+          const state = match.state?.description || "";
+          const time = new Date(match.date).getTime();
+
+          return (
+            time >= now &&
+            ![
+              "Finished",
+              "Finished after penalties",
+              "Finished after extra time",
+              "Cancelled",
+              "Awarded"
+            ].includes(state)
+          );
+        })
+        .sort((a, b) =>
+          new Date(a.date) - new Date(b.date)
+        )
+        .slice(0, amount);
+
     } else {
       return res.status(400).json({
         error: "Informe live=all, date ou next."
       });
     }
 
-    const data = await footballAPI(endpoint);
-    res.json(data);
+    const response = matches.map(normalizeMatch);
+
+    res.json({
+      results: response.length,
+      response
+    });
+
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    console.error("Erro ao buscar partidas:", error.message);
+
+    res.status(500).json({
+      error: error.message
+    });
   }
 });
 
@@ -91,16 +301,45 @@ app.get("/api/fixtures/:id/statistics", async (req, res) => {
     const id = Number(req.params.id);
 
     if (!Number.isInteger(id) || id <= 0) {
-      return res.status(400).json({ error: "ID inválido." });
+      return res.status(400).json({
+        error: "ID da partida inválido."
+      });
     }
 
-    const data = await footballAPI(`fixtures/statistics?fixture=${id}`);
-    res.json(data);
+    const data = await highlightly(`/statistics/${id}`);
+
+    const statistics = Array.isArray(data) ? data : [];
+
+    const response = statistics.map(item => ({
+      team: {
+        id: item.team?.id,
+        name: item.team?.name || "Equipe",
+        logo: item.team?.logo || ""
+      },
+
+      statistics: (item.statistics || []).map(stat => ({
+        type: stat.displayName || "Estatística",
+        value: stat.value
+      }))
+    }));
+
+    res.json({
+      results: response.length,
+      response
+    });
+
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    console.error("Erro nas estatísticas:", error.message);
+
+    res.status(500).json({
+      error: error.message
+    });
   }
 });
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`BetLF online na porta ${PORT}`);
+  console.log(
+    `Highlightly configurada: ${Boolean(API_KEY)}`
+  );
 });
