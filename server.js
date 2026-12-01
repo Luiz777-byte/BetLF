@@ -295,7 +295,91 @@ app.get("/api/fixtures", async (req, res) => {
     });
   }
 });
+app.get("/api/fixtures/:id/form", async (req, res) => {
+  try {
+    const homeId = Number(req.query.homeTeamId);
+    const awayId = Number(req.query.awayTeamId);
 
+    if (!homeId || !awayId) {
+      return res.status(400).json({
+        error: "IDs dos times não informados."
+      });
+    }
+
+    const [homeData, awayData] = await Promise.all([
+      highlightly(`/last-five-games?teamId=${homeId}`),
+      highlightly(`/last-five-games?teamId=${awayId}`)
+    ]);
+
+    function analyze(games, teamId) {
+      const results = {
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        matches: []
+      };
+
+      (Array.isArray(games) ? games : []).slice(0, 5).forEach(game => {
+        const score = game.state?.score?.current || "";
+        const parts = score.split("-").map(Number);
+
+        if (parts.length !== 2 || parts.some(n => !Number.isFinite(n))) {
+          return;
+        }
+
+        const isHome = Number(game.homeTeam?.id) === teamId;
+        const scored = isHome ? parts[0] : parts[1];
+        const conceded = isHome ? parts[1] : parts[0];
+
+        results.goalsFor += scored;
+        results.goalsAgainst += conceded;
+
+        let result = "D";
+
+        if (scored > conceded) {
+          results.wins++;
+          result = "V";
+        } else if (scored === conceded) {
+          results.draws++;
+          result = "E";
+        } else {
+          results.losses++;
+        }
+
+        results.matches.push({
+          opponent: isHome
+            ? game.awayTeam?.name
+            : game.homeTeam?.name,
+          score,
+          result,
+          date: game.date
+        });
+      });
+
+      results.points = results.wins * 3 + results.draws;
+      results.played = results.matches.length;
+
+      return results;
+    }
+
+    res.json({
+      results: 2,
+      response: {
+        home: analyze(homeData, homeId),
+        away: analyze(awayData, awayId)
+      }
+    });
+
+  } catch (error) {
+    console.error("Erro no retrospecto:", error.message);
+
+    res.status(500).json({
+      error: error.message
+    });
+  }
+});
 app.get("/api/fixtures/:id/statistics", async (req, res) => {
   try {
     const id = Number(req.params.id);
