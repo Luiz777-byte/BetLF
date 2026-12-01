@@ -169,7 +169,7 @@ function renderMatches(games) {
     statsButton.disabled = !fixture.id;
 
     statsButton.addEventListener("click", () => {
-      loadStats(fixture.id, statsButton);
+      loadStats(game, statsButton);
     });
 
     card.append(
@@ -293,7 +293,11 @@ function ensureStatsModal() {
   return modal;
 }
 
-async function loadStats(id, button) {
+async function loadStats(game, button) {
+  const fixture = game?.fixture || {};
+  const teams = game?.teams || {};
+  const id = fixture.id;
+  const status = fixture.status?.short;
   if (!id) return;
 
   const modal = ensureStatsModal();
@@ -310,6 +314,62 @@ async function loadStats(id, button) {
   if (button) button.disabled = true;
 
   try {
+    const isPreMatch =
+      ["NS", "TBD"].includes(status) ||
+      (fixture.date &&
+       new Date(fixture.date) > new Date() &&
+       !["FT", "AET", "PEN"].includes(status));
+
+    if (isPreMatch) {
+      title.textContent = "Retrospecto dos últimos 5 jogos";
+
+      const response = await fetch(
+        `/api/fixtures/${encodeURIComponent(id)}/form?homeTeamId=${teams.home?.id}&awayTeamId=${teams.away?.id}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Erro ao buscar retrospecto.");
+      }
+
+      const form = data.response || {};
+      content.innerHTML = "";
+
+      function showTeamForm(name, info) {
+        const section = document.createElement("div");
+        section.className = "stats-team-form";
+
+        const title = document.createElement("h3");
+        title.textContent = name;
+
+        const summary = document.createElement("p");
+        summary.textContent =
+          `${info.played || 0} jogos | ` +
+          `${info.wins || 0} vitórias | ` +
+          `${info.draws || 0} empates | ` +
+          `${info.losses || 0} derrotas`;
+
+        const goals = document.createElement("p");
+        goals.textContent =
+          `Gols: ${info.goalsFor || 0} marcados e ` +
+          `${info.goalsAgainst || 0} sofridos`;
+
+        const points = document.createElement("p");
+        points.textContent = `Pontos conquistados: ${info.points || 0}`;
+
+        section.append(title, summary, goals, points);
+        content.appendChild(section);
+      }
+
+      showTeamForm(teams.home?.name || "Mandante", form.home || {});
+      showTeamForm(teams.away?.name || "Visitante", form.away || {});
+
+      return;
+    }
+
+    title.textContent = "Estatísticas da partida";
+
     const response = await fetch(
       `/api/fixtures/${encodeURIComponent(id)}/statistics`
     );
